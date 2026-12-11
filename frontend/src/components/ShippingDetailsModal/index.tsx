@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -11,9 +11,9 @@ import {
 import { Button } from '@/components/ui/button'
 import AddressFields, { AddressField } from './AddressFields'
 import PaymentMethodSelector from './PaymentMethodSelector'
-import CardDetailsFields, { CardDetailField, CardDetailsValues } from './CardDetailsFields'
+import CardDetailsFields, { CardDetailsFieldsHandle } from './CardDetailsFields'
 import { PaymentMethod, isCardPaymentMethod } from './constants'
-import { processCardPayment } from './cardPaymentService'
+import { CardDeclinedError, CardToken, CardValidationError } from '@/lib/payments'
 
 export interface ShippingDetails {
   country: string
@@ -21,7 +21,9 @@ export interface ShippingDetails {
   address: string
   postalCode: string
   paymentMethod: PaymentMethod | ''
-  cardDetails: CardDetailsValues
+  // Populated by tokenizing the card details right before submit. The raw
+  // card number/CVC are never part of this (or any other) app state.
+  cardToken?: CardToken
 }
 
 interface ShippingDetailsModalProps {
@@ -30,15 +32,7 @@ interface ShippingDetailsModalProps {
   onSubmit: (details: ShippingDetails) => void
 }
 
-type FormErrors = Partial<Record<Exclude<keyof ShippingDetails, 'cardDetails'>, string>>
-type CardFormErrors = Partial<Record<CardDetailField, string>>
-
-const INITIAL_CARD_DETAILS: CardDetailsValues = {
-  cardholderName: '',
-  cardNumber: '',
-  expiryDate: '',
-  cvc: '',
-}
+type FormErrors = Partial<Record<Exclude<keyof ShippingDetails, 'cardToken'>, string>>
 
 const INITIAL_FORM: ShippingDetails = {
   country: '',
@@ -46,7 +40,6 @@ const INITIAL_FORM: ShippingDetails = {
   address: '',
   postalCode: '',
   paymentMethod: '',
-  cardDetails: INITIAL_CARD_DETAILS,
 }
 
 const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
@@ -56,13 +49,12 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
 }) => {
   const [form, setForm] = useState<ShippingDetails>(INITIAL_FORM)
   const [errors, setErrors] = useState<FormErrors>({})
-  const [cardErrors, setCardErrors] = useState<CardFormErrors>({})
   const [isCheckingCard, setIsCheckingCard] = useState(false)
+  const cardFieldsRef = useRef<CardDetailsFieldsHandle>(null)
 
   const resetAndClose = () => {
     setForm(INITIAL_FORM)
     setErrors({})
-    setCardErrors({})
     setIsCheckingCard(false)
     onOpenChange(false)
   }
@@ -70,7 +62,9 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
   const handleAddressFieldChange =
     (field: AddressField) =>
     (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-      setForm((prev) => ({ ...prev, [field]: event.target.value }))
+      const rawValue = event.target.value
+      const value = field === 'postalCode' ? rawValue.replace(/\D/g, '') : rawValue
+      setForm((prev) => ({ ...prev, [field]: value }))
       // Clear the field's error as soon as the user starts fixing it
       setErrors((prev) => ({ ...prev, [field]: undefined }))
     }
@@ -80,60 +74,47 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
     setErrors((prev) => ({ ...prev, paymentMethod: undefined }))
   }
 
-  const handleCardFieldChange =
-    (field: CardDetailField) => (event: React.ChangeEvent<HTMLInputElement>) => {
-      setForm((prev) => ({
-        ...prev,
-        cardDetails: { ...prev.cardDetails, [field]: event.target.value },
-      }))
-      setCardErrors((prev) => ({ ...prev, [field]: undefined }))
-    }
-
-  const validate = (values: ShippingDetails): { errors: FormErrors; cardErrors: CardFormErrors } => {
+  const validate = (values: ShippingDetails): FormErrors => {
     const nextErrors: FormErrors = {}
     if (!values.country.trim()) nextErrors.country = 'Country is required'
     if (!values.city.trim()) nextErrors.city = 'City is required'
     if (!values.address.trim()) nextErrors.address = 'Address is required'
     if (!values.postalCode.trim()) nextErrors.postalCode = 'Postal code is required'
+    else if (!/^\d+$/.test(values.postalCode.trim()))
+      nextErrors.postalCode = 'Postal code must contain digits only'
     if (!values.paymentMethod) nextErrors.paymentMethod = 'Payment method is required'
-
-    const nextCardErrors: CardFormErrors = {}
-    if (isCardPaymentMethod(values.paymentMethod)) {
-      if (!values.cardDetails.cardholderName.trim())
-        nextCardErrors.cardholderName = 'Cardholder name is required'
-      if (!values.cardDetails.cardNumber.trim())
-        nextCardErrors.cardNumber = 'Card number is required'
-      if (!values.cardDetails.expiryDate.trim())
-        nextCardErrors.expiryDate = 'Expiry date is required'
-      if (!values.cardDetails.cvc.trim()) nextCardErrors.cvc = 'CVC is required'
-    }
-
-    return { errors: nextErrors, cardErrors: nextCardErrors }
+    return nextErrors
   }
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
-    const { errors: nextErrors, cardErrors: nextCardErrors } = validate(form)
+    const nextErrors = validate(form)
     setErrors(nextErrors)
-    setCardErrors(nextCardErrors)
-    if (Object.keys(nextErrors).length > 0 || Object.keys(nextCardErrors).length > 0) {
+    if (Object.keys(nextErrors).length > 0) {
       return
     }
 
+    let cardToken: CardToken | undefined
     if (isCardPaymentMethod(form.paymentMethod)) {
       setIsCheckingCard(true)
-      // Simulated check delay + the (stubbed) card verification request run
-      // together; replace processCardPayment's body with a real Stripe call
-      // once that's wired up.
-      await Promise.all([
-        processCardPayment({ paymentMethod: form.paymentMethod, cardDetails: form.cardDetails }),
-        new Promise((resolve) => setTimeout(resolve, 5000)),
-      ])
-      setIsCheckingCard(false)
+      try {
+        // Card validation + the (stubbed) tokenization/check run here.
+        // Replace stubPaymentGateway's body with real Stripe.js once wired up.
+        cardToken = await cardFieldsRef.current?.tokenize()
+      } catch (error) {
+        if (error instanceof CardValidationError || error instanceof CardDeclinedError) {
+          // Field- or decline-level feedback is already shown by
+          // CardDetailsFields; let the user correct and resubmit.
+          return
+        }
+        throw error
+      } finally {
+        setIsCheckingCard(false)
+      }
     }
 
-    onSubmit(form)
+    onSubmit({ ...form, cardToken })
     resetAndClose()
   }
 
@@ -164,9 +145,9 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
           {isCardPaymentMethod(form.paymentMethod) && (
             <>
               <CardDetailsFields
-                values={form.cardDetails}
-                errors={cardErrors}
-                onChange={handleCardFieldChange}
+                ref={cardFieldsRef}
+                brand={form.paymentMethod}
+                disabled={isCheckingCard}
               />
               {isCheckingCard && (
                 <p className="text-sm text-gray-600">Card info checking</p>

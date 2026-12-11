@@ -1,6 +1,7 @@
 import { OrderService } from '../services/orderService';
 import { AuthService } from '../services/authService';
 import { PromoService } from '../services/promoService';
+import { PaymentDeclinedError, InvalidPaymentTokenError } from '../services/paymentGateway';
 
 export const createResolvers = (orderService: OrderService, authService: AuthService, promoService: PromoService) => {
   const extractUserIdFromToken = (context: any): string | null => {
@@ -104,13 +105,17 @@ export const createResolvers = (orderService: OrderService, authService: AuthSer
           orderId: string;
           shippingAddress: { country: string; city: string; address: string; postalCode: string };
           paymentMethod: 'visa' | 'mastercard' | 'apple_pay';
-          card?: { cardholderName: string; cardNumber: string; expiryDate: string; cvc: string };
+          card?: { cardholderName: string; token: string };
         },
         context: any
       ) => {
         const userId = extractUserIdFromToken(context);
         if (!userId) {
           throw new Error('Authentication required');
+        }
+
+        if (!/^\d+$/.test(shippingAddress.postalCode.trim())) {
+          throw new Error('Postal code must contain digits only');
         }
 
         try {
@@ -120,6 +125,9 @@ export const createResolvers = (orderService: OrderService, authService: AuthSer
           }
           return success;
         } catch (error) {
+          if (error instanceof PaymentDeclinedError || error instanceof InvalidPaymentTokenError) {
+            throw error;
+          }
           throw new Error('Failed to submit order');
         }
       },

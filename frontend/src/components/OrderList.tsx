@@ -98,7 +98,13 @@ const OrderList: React.FC = () => {
             postalCode: details.postalCode,
           },
           paymentMethod: details.paymentMethod,
-          card: isCardPaymentMethod(details.paymentMethod) ? details.cardDetails : null,
+          card:
+            isCardPaymentMethod(details.paymentMethod) && details.cardToken
+              ? {
+                  cardholderName: details.cardToken.cardholderName,
+                  token: details.cardToken.token,
+                }
+              : null,
         }
       })
     } catch (error) {

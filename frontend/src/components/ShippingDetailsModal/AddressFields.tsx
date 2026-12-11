@@ -80,6 +80,7 @@ const AddressFields: React.FC<AddressFieldsProps> = ({ values, errors, onChange 
         <Input
           id="postalCode"
           type="text"
+          inputMode="numeric"
           value={values.postalCode}
           onChange={onChange('postalCode')}
           aria-invalid={Boolean(errors.postalCode)}

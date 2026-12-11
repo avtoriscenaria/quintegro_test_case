@@ -15,7 +15,7 @@ export const SUBMIT_ORDER = gql`
     $orderId: ID!
     $shippingAddress: AddressInput!
     $paymentMethod: PaymentMethod!
-    $card: CardInput
+    $card: CardPaymentInput
   ) {
     submitOrder(
       orderId: $orderId

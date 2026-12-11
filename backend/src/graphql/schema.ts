@@ -73,13 +73,12 @@ export const typeDefs = gql`
     postalCode: String!
   }
 
-  # Raw card fields are only used to compute a masked PaymentInfo (last 4
-  # digits) and are never persisted. Replace with Stripe tokenization later.
-  input CardInput {
+  # The PAN/CVC are tokenized client-side and never reach this API — only an
+  # opaque token plus the (non-sensitive) cardholder name are sent. Swap the
+  # token's producer/consumer for Stripe once that's wired up.
+  input CardPaymentInput {
     cardholderName: String!
-    cardNumber: String!
-    expiryDate: String!
-    cvc: String!
+    token: String!
   }
 
   type LoginResponse {
@@ -99,7 +98,7 @@ export const typeDefs = gql`
       orderId: ID!
       shippingAddress: AddressInput!
       paymentMethod: PaymentMethod!
-      card: CardInput
+      card: CardPaymentInput
     ): Boolean!
     deleteProductFromOrder(orderId: ID!, productId: ID!): Order
   }

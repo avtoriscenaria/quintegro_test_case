@@ -1,5 +1,6 @@
-import { OrderRecord, OrderDTO, ProductRecord, PromoEntity, PaymentMethod, ShippingAddressRecord } from '../types/entities';
+import { OrderRecord, OrderDTO, ProductRecord, PromoEntity, PaymentMethod, PaymentInfoRecord, ShippingAddressRecord } from '../types/entities';
 import { IOrderRepository, IProductRepository, IPromoRepository } from '../repositories/interfaces';
+import { paymentGateway } from './paymentGateway';
 
 export class OrderService {
   constructor(
@@ -121,7 +122,7 @@ export class OrderService {
     userId: string,
     shippingAddress: ShippingAddressRecord,
     paymentMethod: PaymentMethod,
-    card?: { cardholderName: string; cardNumber: string; expiryDate: string; cvc: string }
+    card?: { cardholderName: string; token: string }
   ): Promise<boolean> {
     const order = this.orderRepository.findById(orderId);
 
@@ -138,16 +139,19 @@ export class OrderService {
       return false;
     }
 
-    // Never persist the full card number or CVC (PCI DSS) — only keep a
-    // masked last4. This will be replaced by a Stripe token once integrated.
-    const payment = {
-      method: paymentMethod,
-      ...(card && {
+    // We only ever hold a payment gateway token here, never the PAN/CVC
+    // (PCI DSS). The gateway resolves it to a masked last4 for display.
+    // This will be replaced by a real Stripe charge once integrated.
+    let payment: PaymentInfoRecord = { method: paymentMethod };
+    if (card) {
+      const charge = await paymentGateway.chargeCardToken(card.token);
+      payment = {
+        method: paymentMethod,
         cardholderName: card.cardholderName,
-        cardLast4: card.cardNumber.replace(/\s+/g, '').slice(-4),
-        expiryDate: card.expiryDate,
-      }),
-    };
+        cardLast4: charge.last4,
+        expiryDate: charge.expiryDate,
+      };
+    }
 
     // Update order status to 'submited'
     const updatedOrder: OrderRecord = {
