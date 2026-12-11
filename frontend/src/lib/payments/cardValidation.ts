@@ -1,4 +1,4 @@
-import { CardDetailsInput, CardFieldErrors } from './types'
+import { CardBrand, CardDetailsInput, CardFieldErrors } from './types'
 
 const MAX_CARD_DIGITS = 16
 
@@ -9,6 +9,14 @@ export function formatCardNumber(rawValue: string): string {
 
 export function formatCvc(rawValue: string): string {
   return rawValue.replace(/\D/g, '').slice(0, 4)
+}
+
+// The card payment option no longer distinguishes Visa from Mastercard up
+// front, so the brand is inferred from the PAN instead (Visa PANs start
+// with 4; everything else the stub gateway accepts is treated as Mastercard).
+export function detectCardBrand(cardNumber: string): CardBrand {
+  const digitsOnly = cardNumber.replace(/\D/g, '')
+  return digitsOnly.startsWith('4') ? 'visa' : 'mastercard'
 }
 
 function luhnCheck(digitsOnly: string): boolean {

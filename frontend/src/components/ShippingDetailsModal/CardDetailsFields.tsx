@@ -1,11 +1,11 @@
 import React, { forwardRef, useImperativeHandle, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import {
-  CardBrand,
   CardDeclinedError,
   CardDetailsInput,
   CardToken,
   CardValidationError,
+  detectCardBrand,
   formatCardNumber,
   formatCvc,
   paymentGateway,
@@ -20,7 +20,6 @@ export interface CardDetailsFieldsHandle {
 }
 
 interface CardDetailsFieldsProps {
-  brand: CardBrand
   disabled?: boolean
 }
 
@@ -32,7 +31,7 @@ const EMPTY_CARD: CardDetailsInput = {
 }
 
 const CardDetailsFields = forwardRef<CardDetailsFieldsHandle, CardDetailsFieldsProps>(
-  ({ brand, disabled }, ref) => {
+  ({ disabled }, ref) => {
     const [card, setCard] = useState<CardDetailsInput>(EMPTY_CARD)
     const [errors, setErrors] = useState<Partial<Record<keyof CardDetailsInput, string>>>({})
     const [declineMessage, setDeclineMessage] = useState<string | null>(null)
@@ -66,6 +65,7 @@ const CardDetailsFields = forwardRef<CardDetailsFieldsHandle, CardDetailsFieldsP
         }
 
         try {
+          const brand = detectCardBrand(card.cardNumber)
           const token = await paymentGateway.createCardToken(brand, card)
           // Nothing sensitive to hold onto once we have a token.
           setCard(EMPTY_CARD)

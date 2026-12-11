@@ -5,7 +5,8 @@
 .tool-versions
 
 # AI
-.claude
+.claude/*
+!.claude/agents
 
 # Logs
 logs

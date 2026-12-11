@@ -10,11 +10,11 @@ import {
   DialogCloseButton,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import AddressFields, { AddressField } from './AddressFields'
+import AddressFields, { AddressField, AddressValues } from './AddressFields'
 import PaymentMethodSelector from './PaymentMethodSelector'
 import CardDetailsFields, { CardDetailsFieldsHandle } from './CardDetailsFields'
 import SavedCardSummary from './SavedCardSummary'
-import { PaymentMethod, isCardPaymentMethod } from './constants'
+import { PaymentMethod } from './constants'
 import { CardDeclinedError, CardToken, CardValidationError, SavedCard } from '@/lib/payments'
 import { GET_SAVED_CARD } from '@/graphql/queries'
 import { REMOVE_SAVED_CARD } from '@/graphql/mutations'
@@ -24,7 +24,9 @@ export interface ShippingDetails {
   city: string
   address: string
   postalCode: string
-  paymentMethod: PaymentMethod | ''
+  // Resolved right before submit: the detected card brand, or the saved
+  // card's brand when an existing card is charged.
+  paymentMethod: PaymentMethod
   // Populated by tokenizing the card details right before submit. The raw
   // card number/CVC are never part of this (or any other) app state.
   cardToken?: CardToken
@@ -40,16 +42,13 @@ interface ShippingDetailsModalProps {
   onSubmit: (details: ShippingDetails) => Promise<void>
 }
 
-type FormErrors = Partial<
-  Record<Exclude<keyof ShippingDetails, 'cardToken' | 'useSavedCard' | 'saveCard'>, string>
->
+type FormErrors = Partial<Record<keyof AddressValues, string>>
 
-const INITIAL_FORM: ShippingDetails = {
+const INITIAL_FORM: AddressValues = {
   country: '',
   city: '',
   address: '',
   postalCode: '',
-  paymentMethod: '',
 }
 
 const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
@@ -57,7 +56,7 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
   onOpenChange,
   onSubmit,
 }) => {
-  const [form, setForm] = useState<ShippingDetails>(INITIAL_FORM)
+  const [form, setForm] = useState<AddressValues>(INITIAL_FORM)
   const [errors, setErrors] = useState<FormErrors>({})
   const [isCheckingCard, setIsCheckingCard] = useState(false)
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false)
@@ -104,12 +103,7 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
       setErrors((prev) => ({ ...prev, [field]: undefined }))
     }
 
-  const handleSelectPaymentMethod = (method: PaymentMethod) => {
-    setForm((prev) => ({ ...prev, paymentMethod: method }))
-    setErrors((prev) => ({ ...prev, paymentMethod: undefined }))
-  }
-
-  const validate = (values: ShippingDetails): FormErrors => {
+  const validate = (values: AddressValues): FormErrors => {
     const nextErrors: FormErrors = {}
     if (!values.country.trim()) nextErrors.country = 'Country is required'
     if (!values.city.trim()) nextErrors.city = 'City is required'
@@ -117,11 +111,10 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
     if (!values.postalCode.trim()) nextErrors.postalCode = 'Postal code is required'
     else if (!/^\d+$/.test(values.postalCode.trim()))
       nextErrors.postalCode = 'Postal code must contain digits only'
-    if (!values.paymentMethod) nextErrors.paymentMethod = 'Payment method is required'
     return nextErrors
   }
 
-  const willUseSavedCard = isCardPaymentMethod(form.paymentMethod) && Boolean(savedCard) && !useDifferentCard
+  const willUseSavedCard = Boolean(savedCard) && !useDifferentCard
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -134,7 +127,7 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
     }
 
     let cardToken: CardToken | undefined
-    if (isCardPaymentMethod(form.paymentMethod) && !willUseSavedCard) {
+    if (!willUseSavedCard) {
       setIsCheckingCard(true)
       try {
         // Card validation + the (stubbed) tokenization/check run here.
@@ -159,10 +152,10 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
       // to a successful one.
       await onSubmit({
         ...form,
-        paymentMethod: willUseSavedCard && savedCard ? savedCard.brand : form.paymentMethod,
+        paymentMethod: willUseSavedCard && savedCard ? savedCard.brand : cardToken!.brand,
         cardToken,
         useSavedCard: willUseSavedCard,
-        saveCard: isCardPaymentMethod(form.paymentMethod) && !willUseSavedCard && saveNewCard,
+        saveCard: !willUseSavedCard && saveNewCard,
       })
     } catch (error) {
       setSubmitError(
@@ -199,48 +192,34 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
             onChange={handleAddressFieldChange}
           />
 
-          <PaymentMethodSelector
-            selected={form.paymentMethod}
-            onSelect={handleSelectPaymentMethod}
-            error={errors.paymentMethod}
-          />
+          <PaymentMethodSelector />
 
-          {isCardPaymentMethod(form.paymentMethod) && (
+          {savedCardLoading ? (
+            <p className="text-sm text-gray-600">Checking for a saved card…</p>
+          ) : willUseSavedCard && savedCard ? (
+            <SavedCardSummary
+              card={savedCard}
+              disabled={isBusy}
+              isRemoving={isRemovingSavedCard}
+              onUseDifferentCard={() => setUseDifferentCard(true)}
+              onRemove={handleRemoveSavedCard}
+            />
+          ) : (
             <>
-              {savedCardLoading ? (
-                <p className="text-sm text-gray-600">Checking for a saved card…</p>
-              ) : willUseSavedCard && savedCard ? (
-                <SavedCardSummary
-                  card={savedCard}
+              <CardDetailsFields ref={cardFieldsRef} disabled={isBusy} />
+              <label className="flex items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={saveNewCard}
+                  onChange={(event) => setSaveNewCard(event.target.checked)}
                   disabled={isBusy}
-                  isRemoving={isRemovingSavedCard}
-                  onUseDifferentCard={() => setUseDifferentCard(true)}
-                  onRemove={handleRemoveSavedCard}
+                  className="h-4 w-4 rounded border-gray-300"
                 />
-              ) : (
-                <>
-                  <CardDetailsFields
-                    ref={cardFieldsRef}
-                    brand={form.paymentMethod}
-                    disabled={isBusy}
-                  />
-                  <label className="flex items-center gap-2 text-sm text-gray-700">
-                    <input
-                      type="checkbox"
-                      checked={saveNewCard}
-                      onChange={(event) => setSaveNewCard(event.target.checked)}
-                      disabled={isBusy}
-                      className="h-4 w-4 rounded border-gray-300"
-                    />
-                    Save this card for future purchases
-                  </label>
-                </>
-              )}
-              {isCheckingCard && (
-                <p className="text-sm text-gray-600">Card info checking</p>
-              )}
+                Save this card for future purchases
+              </label>
             </>
           )}
+          {isCheckingCard && <p className="text-sm text-gray-600">Card info checking</p>}
 
           {isSubmittingOrder && (
             <p className="text-sm text-gray-600">Submitting order…</p>
