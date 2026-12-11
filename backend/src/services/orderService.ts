@@ -229,10 +229,10 @@ export class OrderService {
       }
     }
 
-    // Update order status to 'submited'
+    // Update order status to 'finished'
     const updatedOrder: OrderRecord = {
       ...order,
-      status: 'submited',
+      status: 'finished',
       shippingAddress: resolvedShippingAddress,
       payment
     };

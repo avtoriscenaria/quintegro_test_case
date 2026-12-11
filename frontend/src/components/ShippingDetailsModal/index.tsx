@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@apollo/client'
+import { Loader2 } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -224,6 +225,12 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
             />
           ) : (
             <>
+              {savedAddressLoading && (
+                <div className="flex items-center gap-2 text-sm text-gray-600">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Checking saved address…
+                </div>
+              )}
               <AddressFields
                 values={form}
                 errors={errors}
@@ -253,15 +260,20 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
               onUseDifferentCard={() => setUseDifferentCard(true)}
               onRemove={handleRemoveSavedCard}
             />
+          ) : savedCardLoading ? (
+            <div className="flex flex-col items-center justify-center gap-2 py-6 text-sm text-gray-600">
+              <Loader2 className="h-5 w-5 animate-spin" />
+              Checking saved card details…
+            </div>
           ) : (
             <>
-              <CardDetailsFields ref={cardFieldsRef} disabled={isBusy || savedCardLoading} />
+              <CardDetailsFields ref={cardFieldsRef} disabled={isBusy} />
               <label className="flex items-center gap-2 text-sm text-gray-700">
                 <input
                   type="checkbox"
                   checked={saveNewCard}
                   onChange={(event) => setSaveNewCard(event.target.checked)}
-                  disabled={isBusy || savedCardLoading}
+                  disabled={isBusy}
                   className="h-4 w-4 rounded border-gray-300"
                 />
                 Save this card for future purchases

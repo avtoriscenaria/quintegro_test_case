@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useQuery, useMutation } from '@apollo/client'
 import { GET_ORDERS } from '../graphql/queries'
 import { SUBMIT_ORDER, DELETE_PRODUCT_FROM_ORDER } from '../graphql/mutations'
@@ -32,17 +32,23 @@ const OrderList: React.FC = () => {
   const [orders, setOrders] = useState<Order[]>([])
   const { showToast } = useToast()
 
-  const { loading, error, refetch } = useQuery(GET_ORDERS, {
-    onCompleted: (data) => {
-      const sortedOrders = [...(data.orders || [])].sort((a, b) =>
-        Number(a.status === 'finished') - Number(b.status === 'finished')
-      )
-      setOrders(sortedOrders)
-    },
+  const { data, loading, error, refetch } = useQuery(GET_ORDERS, {
     onError: (error) => {
       console.error('GraphQL error:', error)
     }
   })
+
+  // `onCompleted` on useQuery is not reliably re-invoked after refetch() in
+  // Apollo Client, which left this list stuck on stale data after a
+  // successful order submission. Deriving state from `data` via useEffect
+  // fires on every update, including refetches.
+  useEffect(() => {
+    if (!data) return
+    const sortedOrders = [...(data.orders || [])].sort((a, b) =>
+      Number(a.status === 'finished') - Number(b.status === 'finished')
+    )
+    setOrders(sortedOrders)
+  }, [data])
 
   const [submitOrder] = useMutation(SUBMIT_ORDER, {
     onCompleted: () => {
