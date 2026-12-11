@@ -87,29 +87,30 @@ const OrderList: React.FC = () => {
   }
 
   const handleSubmitOrder = async (orderId: string, details: ShippingDetails) => {
-    try {
-      await submitOrder({
-        variables: {
-          orderId,
-          shippingAddress: {
-            country: details.country,
-            city: details.city,
-            address: details.address,
-            postalCode: details.postalCode,
-          },
-          paymentMethod: details.paymentMethod,
-          card:
-            isCardPaymentMethod(details.paymentMethod) && details.cardToken
-              ? {
-                  cardholderName: details.cardToken.cardholderName,
-                  token: details.cardToken.token,
-                }
-              : null,
-        }
-      })
-    } catch (error) {
-      console.error('Error submitting order:', error)
-    }
+    // Let errors propagate to the caller (ShippingDetailsModal) so a failed
+    // submit/charge is actually shown to the user instead of silently
+    // closing the modal as if it had succeeded.
+    await submitOrder({
+      variables: {
+        orderId,
+        shippingAddress: {
+          country: details.country,
+          city: details.city,
+          address: details.address,
+          postalCode: details.postalCode,
+        },
+        paymentMethod: details.paymentMethod,
+        card:
+          isCardPaymentMethod(details.paymentMethod) && details.cardToken
+            ? {
+                cardholderName: details.cardToken.cardholderName,
+                token: details.cardToken.token,
+              }
+            : null,
+        saveCard: details.saveCard ?? false,
+        useSavedCard: details.useSavedCard ?? false,
+      }
+    })
   }
 
   if (loading) {

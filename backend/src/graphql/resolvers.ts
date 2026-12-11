@@ -1,9 +1,11 @@
 import { OrderService } from '../services/orderService';
 import { AuthService } from '../services/authService';
 import { PromoService } from '../services/promoService';
+import { SavedCardService } from '../services/savedCardService';
 import { PaymentDeclinedError, InvalidPaymentTokenError } from '../services/paymentGateway';
+import { NoSavedCardError } from '../services/orderService';
 
-export const createResolvers = (orderService: OrderService, authService: AuthService, promoService: PromoService) => {
+export const createResolvers = (orderService: OrderService, authService: AuthService, promoService: PromoService, savedCardService: SavedCardService) => {
   const extractUserIdFromToken = (context: any): string | null => {
     const authHeader = context.req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -81,6 +83,15 @@ export const createResolvers = (orderService: OrderService, authService: AuthSer
         } catch (error) {
           throw new Error('Failed to fetch promo');
         }
+      },
+
+      savedCard: async (parent: any, args: any, context: any) => {
+        const userId = extractUserIdFromToken(context);
+        if (!userId) {
+          throw new Error('Authentication required');
+        }
+
+        return savedCardService.getSavedCard(userId);
       }
     },
 
@@ -101,11 +112,13 @@ export const createResolvers = (orderService: OrderService, authService: AuthSer
 
       submitOrder: async (
         parent: any,
-        { orderId, shippingAddress, paymentMethod, card }: {
+        { orderId, shippingAddress, paymentMethod, card, saveCard, useSavedCard }: {
           orderId: string;
           shippingAddress: { country: string; city: string; address: string; postalCode: string };
           paymentMethod: 'visa' | 'mastercard' | 'apple_pay';
           card?: { cardholderName: string; token: string };
+          saveCard?: boolean;
+          useSavedCard?: boolean;
         },
         context: any
       ) => {
@@ -119,13 +132,17 @@ export const createResolvers = (orderService: OrderService, authService: AuthSer
         }
 
         try {
-          const success = await orderService.submitOrder(orderId, userId, shippingAddress, paymentMethod, card);
+          const success = await orderService.submitOrder(orderId, userId, shippingAddress, paymentMethod, card, { saveCard, useSavedCard });
           if (!success) {
             throw new Error('Order not found or access denied');
           }
           return success;
         } catch (error) {
-          if (error instanceof PaymentDeclinedError || error instanceof InvalidPaymentTokenError) {
+          if (
+            error instanceof PaymentDeclinedError ||
+            error instanceof InvalidPaymentTokenError ||
+            error instanceof NoSavedCardError
+          ) {
             throw error;
           }
           throw new Error('Failed to submit order');
@@ -147,6 +164,16 @@ export const createResolvers = (orderService: OrderService, authService: AuthSer
         } catch (error) {
           throw new Error('Failed to delete product from order');
         }
+      },
+
+      removeSavedCard: async (parent: any, args: any, context: any) => {
+        const userId = extractUserIdFromToken(context);
+        if (!userId) {
+          throw new Error('Authentication required');
+        }
+
+        savedCardService.removeSavedCard(userId);
+        return true;
       }
     }
   };

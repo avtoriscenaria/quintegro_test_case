@@ -20,7 +20,7 @@ interface OrderListItemProps {
   orderId: string
   onAmountChange: (productId: string, newAmount: number) => void
   onDelete: (productId: string) => void
-  onSubmitOrder?: (orderId: string, details: ShippingDetails) => void
+  onSubmitOrder?: (orderId: string, details: ShippingDetails) => Promise<void>
   status: string;
   isLast: boolean;
 }
@@ -77,8 +77,8 @@ const OrderListItem: React.FC<OrderListItemProps> = ({ product, amount, price, o
     setIsShippingModalOpen(true)
   }
 
-  const handleShippingDetailsSubmit = (details: ShippingDetails) => {
-    onSubmitOrder?.(orderId, details)
+  const handleShippingDetailsSubmit = async (details: ShippingDetails) => {
+    await onSubmitOrder?.(orderId, details)
   }
 
   return (

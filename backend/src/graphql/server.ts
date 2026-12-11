@@ -4,9 +4,10 @@ import { createResolvers } from './resolvers';
 import { OrderService } from '../services/orderService';
 import { AuthService } from '../services/authService';
 import { PromoService } from '../services/promoService';
+import { SavedCardService } from '../services/savedCardService';
 
-export const createApolloServer = (orderService: OrderService, authService: AuthService, promoService: PromoService) => {
-  const resolvers = createResolvers(orderService, authService, promoService);
+export const createApolloServer = (orderService: OrderService, authService: AuthService, promoService: PromoService, savedCardService: SavedCardService) => {
+  const resolvers = createResolvers(orderService, authService, promoService, savedCardService);
 
   return new ApolloServer({
     typeDefs,

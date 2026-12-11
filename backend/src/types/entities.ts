@@ -25,7 +25,8 @@ export interface ProductRecord {
   image: string;
 }
 
-export type PaymentMethod = 'visa' | 'mastercard' | 'apple_pay';
+export type CardBrand = 'visa' | 'mastercard';
+export type PaymentMethod = CardBrand | 'apple_pay';
 
 export interface ShippingAddressRecord {
   country: string;
@@ -75,4 +76,17 @@ export interface PromoEntity {
   id: string;
   discount: number;
   dueDate: number;
+}
+
+// A card bound to a user's account for reuse across future orders. Like
+// PaymentInfoRecord, this deliberately holds no PAN/CVC — only a persistent
+// gateway reference (cardRef) and non-sensitive display data. Once Stripe is
+// integrated, cardRef becomes a Stripe PaymentMethod id attached to a Customer.
+export interface SavedCardRecord {
+  userId: string;
+  cardRef: string;
+  brand: CardBrand;
+  last4: string;
+  expiryDate: string;
+  cardholderName: string;
 }

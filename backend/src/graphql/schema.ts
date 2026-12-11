@@ -81,6 +81,15 @@ export const typeDefs = gql`
     token: String!
   }
 
+  # A card bound to the user's account. Like PaymentInfo, this never exposes
+  # the PAN/CVC — only non-sensitive display data.
+  type SavedCard {
+    brand: PaymentMethod!
+    last4: String!
+    expiryDate: String!
+    cardholderName: String!
+  }
+
   type LoginResponse {
     token: String!
   }
@@ -90,6 +99,7 @@ export const typeDefs = gql`
     order(orderId: ID!): Order
     orderSum(orderId: ID!, products: [ProductInput!]!, promo: String): Float!
     promo(promoId: ID!): Promo
+    savedCard: SavedCard
   }
 
   type Mutation {
@@ -99,7 +109,12 @@ export const typeDefs = gql`
       shippingAddress: AddressInput!
       paymentMethod: PaymentMethod!
       card: CardPaymentInput
+      # Vaults \`card\` after charging it, so it can be reused via useSavedCard.
+      saveCard: Boolean
+      # Charges the user's previously saved card instead of \`card\`.
+      useSavedCard: Boolean
     ): Boolean!
     deleteProductFromOrder(orderId: ID!, productId: ID!): Order
+    removeSavedCard: Boolean!
   }
 `;

@@ -1,12 +1,29 @@
 import { OrderRecord, OrderDTO, ProductRecord, PromoEntity, PaymentMethod, PaymentInfoRecord, ShippingAddressRecord } from '../types/entities';
 import { IOrderRepository, IProductRepository, IPromoRepository } from '../repositories/interfaces';
 import { paymentGateway } from './paymentGateway';
+import { SavedCardService } from './savedCardService';
+
+export interface SubmitOrderOptions {
+  // Vault the freshly-tokenized `card` after charging it, so it can be
+  // reused (via useSavedCard) on future orders without re-entering details.
+  saveCard?: boolean;
+  // Charge the user's already-saved card instead of `card`.
+  useSavedCard?: boolean;
+}
+
+export class NoSavedCardError extends Error {
+  constructor() {
+    super('No saved card on file');
+    this.name = 'NoSavedCardError';
+  }
+}
 
 export class OrderService {
   constructor(
     private orderRepository: IOrderRepository,
     private productRepository: IProductRepository,
-    private promoRepository: IPromoRepository
+    private promoRepository: IPromoRepository,
+    private savedCardService: SavedCardService
   ) {}
 
   async getOrdersByUserId(userId: string): Promise<OrderDTO[]> {
@@ -122,7 +139,8 @@ export class OrderService {
     userId: string,
     shippingAddress: ShippingAddressRecord,
     paymentMethod: PaymentMethod,
-    card?: { cardholderName: string; token: string }
+    card?: { cardholderName: string; token: string },
+    options: SubmitOrderOptions = {}
   ): Promise<boolean> {
     const order = this.orderRepository.findById(orderId);
 
@@ -139,18 +157,41 @@ export class OrderService {
       return false;
     }
 
-    // We only ever hold a payment gateway token here, never the PAN/CVC
-    // (PCI DSS). The gateway resolves it to a masked last4 for display.
+    // We only ever hold a payment gateway token/reference here, never the
+    // PAN/CVC (PCI DSS). The gateway resolves it to masked display data.
     // This will be replaced by a real Stripe charge once integrated.
     let payment: PaymentInfoRecord = { method: paymentMethod };
-    if (card) {
-      const charge = await paymentGateway.chargeCardToken(card.token);
+    if (options.useSavedCard) {
+      const saved = this.savedCardService.getSavedCard(userId);
+      if (!saved) {
+        throw new NoSavedCardError();
+      }
+      const charge = await paymentGateway.chargeSavedCard(saved.cardRef);
       payment = {
         method: paymentMethod,
-        cardholderName: card.cardholderName,
+        cardholderName: saved.cardholderName,
         cardLast4: charge.last4,
         expiryDate: charge.expiryDate,
       };
+    } else if (card) {
+      if (options.saveCard) {
+        const saved = await this.savedCardService.saveCard(userId, card.cardholderName, card.token);
+        const charge = await paymentGateway.chargeSavedCard(saved.cardRef);
+        payment = {
+          method: paymentMethod,
+          cardholderName: saved.cardholderName,
+          cardLast4: charge.last4,
+          expiryDate: charge.expiryDate,
+        };
+      } else {
+        const charge = await paymentGateway.chargeCardToken(card.token);
+        payment = {
+          method: paymentMethod,
+          cardholderName: card.cardholderName,
+          cardLast4: charge.last4,
+          expiryDate: charge.expiryDate,
+        };
+      }
     }
 
     // Update order status to 'submited'

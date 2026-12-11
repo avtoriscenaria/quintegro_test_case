@@ -19,6 +19,15 @@ export interface CardToken {
   cardholderName: string
 }
 
+// A card bound to the user's account, as returned by the savedCard query.
+// Same non-sensitive shape as CardToken, minus the one-time token itself.
+export interface SavedCard {
+  brand: CardBrand
+  last4: string
+  expiryDate: string
+  cardholderName: string
+}
+
 export type CardFieldErrors = Partial<Record<keyof CardDetailsInput, string>>
 
 export class CardValidationError extends Error {

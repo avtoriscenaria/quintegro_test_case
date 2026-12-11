@@ -67,3 +67,15 @@ export const GET_PROMO = gql`
     }
   }
 `;
+
+// Query to check whether the current user has a card saved on their account
+export const GET_SAVED_CARD = gql`
+  query GetSavedCard {
+    savedCard {
+      brand
+      last4
+      expiryDate
+      cardholderName
+    }
+  }
+`;
