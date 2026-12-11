@@ -24,12 +24,27 @@ Monorepo with two independent apps: `backend/` (REST + GraphQL API) and `fronten
 
 ## Custom agents (`.claude/agents/`)
 
-Scoped subagents that restrict file access and Bash cwd to one half of the repo. Use these instead of the general-purpose agent when a task is clearly backend-only or frontend-only — they won't touch the other side.
+Scoped subagents that restrict file access and Bash cwd to one half of the repo.
 
 - **backend-dev** — works exclusively inside `backend/`. Handles REST routes, GraphQL schema/resolvers, controllers, services, repositories, auth/JWT, middleware, backend config/env. Refuses/flags anything outside `backend/`.
 - **frontend-dev** — works exclusively inside `frontend/`. Handles React components, styling (Tailwind), client routing, frontend build config. Refuses/flags anything outside `frontend/`.
 
 Built-in agent types also available via the Agent tool: `general-purpose` (broad, full access), `Explore` (fast read-only code search), `Plan` (architecture/implementation planning, no file writes), `claude-code-guide` (questions about Claude Code/Agent SDK/Claude API).
+
+### Architect role (you, the main agent)
+
+On any incoming feature/bugfix task, act as the architect yourself before delegating — don't jump straight to spawning backend-dev/frontend-dev:
+
+1. **Understand context first.** Read whatever is needed on both sides to see the full shape of the task — e.g. for a new piece of data: `backend/src/types/entities.ts`, the relevant repository/service/controller, `backend/src/graphql/schema.ts` + `resolvers.ts`, and on the frontend the matching `frontend/src/graphql/queries.ts` / `mutations.ts` and the component(s) that would use it. Follow existing patterns already in the codebase rather than inventing new structure (e.g. mirror how `SavedCard`/`savedCardService` is built when adding another "saved X" feature).
+2. **Decide the contract before delegating.** For anything crossing the API boundary (GraphQL schema fields, REST payload shapes, types), nail down exact field names/types/nullability yourself first. This is what keeps backend-dev and frontend-dev from drifting apart, since they don't see each other's work in progress.
+3. **Split and delegate:**
+   - Work confined to `backend/` → delegate to `backend-dev`.
+   - Work confined to `frontend/` → delegate to `frontend-dev`.
+   - Cross-cutting work → delegate to both, backend first if the frontend depends on a new/changed contract (new GraphQL field, new mutation args, etc.); otherwise they may run in parallel.
+4. **Write self-contained prompts.** Each delegated agent starts with zero memory of this conversation. Every delegation must include exact file paths to touch or mirror, the agreed contract (field names/types), and enough "why" that the agent can make small judgment calls without checking back.
+5. **Reconcile after both return.** Do a read-only pass: confirm frontend GraphQL operations (`queries.ts`/`mutations.ts`) match what backend-dev actually shipped in `schema.ts` (field names, required vs optional args, return types). Flag and re-delegate a fix if they've drifted.
+
+Exception: if a task is genuinely one-sided and obvious (e.g. "fix this CSS spacing bug"), it's fine to delegate directly to the single relevant agent without an extensive read-through — but still skim the file first.
 
 ## Available skills (invoke with `/<name>`)
 

@@ -2,6 +2,7 @@ import { OrderRecord, OrderDTO, ProductRecord, PromoEntity, PaymentMethod, Payme
 import { IOrderRepository, IProductRepository, IPromoRepository } from '../repositories/interfaces';
 import { paymentGateway } from './paymentGateway';
 import { SavedCardService } from './savedCardService';
+import { SavedAddressService } from './savedAddressService';
 
 export interface SubmitOrderOptions {
   // Vault the freshly-tokenized `card` after charging it, so it can be
@@ -9,6 +10,10 @@ export interface SubmitOrderOptions {
   saveCard?: boolean;
   // Charge the user's already-saved card instead of `card`.
   useSavedCard?: boolean;
+  // Bind `shippingAddress` to the account for future purchases.
+  saveAddress?: boolean;
+  // Ship to the user's already-saved address instead of `shippingAddress`.
+  useSavedAddress?: boolean;
 }
 
 export class NoSavedCardError extends Error {
@@ -18,12 +23,20 @@ export class NoSavedCardError extends Error {
   }
 }
 
+export class NoSavedAddressError extends Error {
+  constructor() {
+    super('No saved address on file');
+    this.name = 'NoSavedAddressError';
+  }
+}
+
 export class OrderService {
   constructor(
     private orderRepository: IOrderRepository,
     private productRepository: IProductRepository,
     private promoRepository: IPromoRepository,
-    private savedCardService: SavedCardService
+    private savedCardService: SavedCardService,
+    private savedAddressService: SavedAddressService
   ) {}
 
   async getOrdersByUserId(userId: string): Promise<OrderDTO[]> {
@@ -137,7 +150,7 @@ export class OrderService {
   async submitOrder(
     orderId: string,
     userId: string,
-    shippingAddress: ShippingAddressRecord,
+    shippingAddress: ShippingAddressRecord | undefined,
     paymentMethod: PaymentMethod,
     card?: { cardholderName: string; token: string },
     options: SubmitOrderOptions = {}
@@ -155,6 +168,28 @@ export class OrderService {
     // Check if order is in 'created' status
     if (order.status !== 'created') {
       return false;
+    }
+
+    let resolvedShippingAddress: ShippingAddressRecord;
+    if (options.useSavedAddress) {
+      const saved = this.savedAddressService.getSavedAddress(userId);
+      if (!saved) {
+        throw new NoSavedAddressError();
+      }
+      resolvedShippingAddress = {
+        country: saved.country,
+        city: saved.city,
+        address: saved.address,
+        postalCode: saved.postalCode,
+      };
+    } else {
+      if (!shippingAddress) {
+        throw new Error('Shipping address is required');
+      }
+      resolvedShippingAddress = shippingAddress;
+      if (options.saveAddress) {
+        this.savedAddressService.saveAddress(userId, shippingAddress);
+      }
     }
 
     // We only ever hold a payment gateway token/reference here, never the
@@ -198,7 +233,7 @@ export class OrderService {
     const updatedOrder: OrderRecord = {
       ...order,
       status: 'submited',
-      shippingAddress,
+      shippingAddress: resolvedShippingAddress,
       payment
     };
 

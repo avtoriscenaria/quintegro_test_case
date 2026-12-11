@@ -32,7 +32,10 @@ const OrderList: React.FC = () => {
 
   const { loading, error, refetch } = useQuery(GET_ORDERS, {
     onCompleted: (data) => {
-      setOrders(data.orders || [])
+      const sortedOrders = [...(data.orders || [])].sort((a, b) =>
+        Number(a.status === 'finished') - Number(b.status === 'finished')
+      )
+      setOrders(sortedOrders)
     },
     onError: (error) => {
       console.error('GraphQL error:', error)
@@ -93,12 +96,14 @@ const OrderList: React.FC = () => {
     await submitOrder({
       variables: {
         orderId,
-        shippingAddress: {
-          country: details.country,
-          city: details.city,
-          address: details.address,
-          postalCode: details.postalCode,
-        },
+        shippingAddress: details.useSavedAddress
+          ? null
+          : {
+              country: details.country,
+              city: details.city,
+              address: details.address,
+              postalCode: details.postalCode,
+            },
         paymentMethod: details.paymentMethod,
         card:
           isCardPaymentMethod(details.paymentMethod) && details.cardToken
@@ -109,6 +114,8 @@ const OrderList: React.FC = () => {
             : null,
         saveCard: details.saveCard ?? false,
         useSavedCard: details.useSavedCard ?? false,
+        saveAddress: details.saveAddress ?? false,
+        useSavedAddress: details.useSavedAddress ?? false,
       }
     })
   }

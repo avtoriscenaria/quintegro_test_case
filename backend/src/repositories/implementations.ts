@@ -1,5 +1,5 @@
-import { UserRecord, AuthRecord, OrderRecord, ProductRecord, PromoEntity, SavedCardRecord } from '../types/entities';
-import { IUserRepository, IAuthRepository, IOrderRepository, IProductRepository, IPromoRepository, ISavedCardRepository } from './interfaces';
+import { UserRecord, AuthRecord, OrderRecord, ProductRecord, PromoEntity, SavedCardRecord, SavedAddressRecord } from '../types/entities';
+import { IUserRepository, IAuthRepository, IOrderRepository, IProductRepository, IPromoRepository, ISavedCardRepository, ISavedAddressRepository } from './interfaces';
 
 export class InMemoryUserRepository implements IUserRepository {
   private users: UserRecord[] = [
@@ -198,5 +198,21 @@ export class InMemorySavedCardRepository implements ISavedCardRepository {
 
   deleteByUserId(userId: string): void {
     this.cardsByUserId.delete(userId);
+  }
+}
+
+export class InMemorySavedAddressRepository implements ISavedAddressRepository {
+  private addressesByUserId = new Map<string, SavedAddressRecord>();
+
+  findByUserId(userId: string): SavedAddressRecord | undefined {
+    return this.addressesByUserId.get(userId);
+  }
+
+  save(record: SavedAddressRecord): void {
+    this.addressesByUserId.set(record.userId, record);
+  }
+
+  deleteByUserId(userId: string): void {
+    this.addressesByUserId.delete(userId);
   }
 }

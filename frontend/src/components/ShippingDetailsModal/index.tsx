@@ -14,10 +14,11 @@ import AddressFields, { AddressField, AddressValues } from './AddressFields'
 import PaymentMethodSelector from './PaymentMethodSelector'
 import CardDetailsFields, { CardDetailsFieldsHandle } from './CardDetailsFields'
 import SavedCardSummary from './SavedCardSummary'
+import SavedAddressSummary from './SavedAddressSummary'
 import { PaymentMethod } from './constants'
 import { CardDeclinedError, CardToken, CardValidationError, SavedCard } from '@/lib/payments'
-import { GET_SAVED_CARD } from '@/graphql/queries'
-import { REMOVE_SAVED_CARD } from '@/graphql/mutations'
+import { GET_SAVED_CARD, GET_SAVED_ADDRESS } from '@/graphql/queries'
+import { REMOVE_SAVED_CARD, REMOVE_SAVED_ADDRESS } from '@/graphql/mutations'
 
 export interface ShippingDetails {
   country: string
@@ -34,6 +35,10 @@ export interface ShippingDetails {
   useSavedCard?: boolean
   // Bind the freshly-tokenized card to the account for future purchases.
   saveCard?: boolean
+  // Ship to the address already bound to the account instead of the form fields.
+  useSavedAddress?: boolean
+  // Bind the submitted address to the account for future purchases.
+  saveAddress?: boolean
 }
 
 interface ShippingDetailsModalProps {
@@ -63,6 +68,8 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [useDifferentCard, setUseDifferentCard] = useState(false)
   const [saveNewCard, setSaveNewCard] = useState(false)
+  const [useDifferentAddress, setUseDifferentAddress] = useState(false)
+  const [saveNewAddress, setSaveNewAddress] = useState(false)
   const cardFieldsRef = useRef<CardDetailsFieldsHandle>(null)
   const isBusy = isCheckingCard || isSubmittingOrder
 
@@ -75,10 +82,21 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
     onCompleted: () => refetchSavedCard(),
   })
 
+  const { data: savedAddressData, loading: savedAddressLoading, refetch: refetchSavedAddress } = useQuery<{
+    savedAddress: AddressValues | null
+  }>(GET_SAVED_ADDRESS, { skip: !open, fetchPolicy: 'network-only' })
+  const savedAddress = savedAddressData?.savedAddress ?? null
+
+  const [removeSavedAddress, { loading: isRemovingSavedAddress }] = useMutation(REMOVE_SAVED_ADDRESS, {
+    onCompleted: () => refetchSavedAddress(),
+  })
+
   useEffect(() => {
     if (!open) {
       setUseDifferentCard(false)
       setSaveNewCard(false)
+      setUseDifferentAddress(false)
+      setSaveNewAddress(false)
     }
   }, [open])
 
@@ -90,6 +108,8 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
     setSubmitError(null)
     setUseDifferentCard(false)
     setSaveNewCard(false)
+    setUseDifferentAddress(false)
+    setSaveNewAddress(false)
     onOpenChange(false)
   }
 
@@ -115,12 +135,13 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
   }
 
   const willUseSavedCard = Boolean(savedCard) && !useDifferentCard
+  const willUseSavedAddress = Boolean(savedAddress) && !useDifferentAddress
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setSubmitError(null)
 
-    const nextErrors = validate(form)
+    const nextErrors = willUseSavedAddress ? {} : validate(form)
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) {
       return
@@ -151,11 +172,13 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
       // backend) before closing — otherwise a failed submit looks identical
       // to a successful one.
       await onSubmit({
-        ...form,
+        ...(willUseSavedAddress && savedAddress ? savedAddress : form),
         paymentMethod: willUseSavedCard && savedCard ? savedCard.brand : cardToken!.brand,
         cardToken,
         useSavedCard: willUseSavedCard,
         saveCard: !willUseSavedCard && saveNewCard,
+        useSavedAddress: willUseSavedAddress,
+        saveAddress: !willUseSavedAddress && saveNewAddress,
       })
     } catch (error) {
       setSubmitError(
@@ -174,6 +197,11 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
     setUseDifferentCard(false)
   }
 
+  const handleRemoveSavedAddress = async () => {
+    await removeSavedAddress()
+    setUseDifferentAddress(false)
+  }
+
   return (
     <Dialog open={open} onOpenChange={resetAndClose}>
       <DialogContent>
@@ -186,17 +214,38 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          <AddressFields
-            values={form}
-            errors={errors}
-            onChange={handleAddressFieldChange}
-          />
+          {willUseSavedAddress && savedAddress ? (
+            <SavedAddressSummary
+              address={savedAddress}
+              disabled={isBusy}
+              isRemoving={isRemovingSavedAddress}
+              onUseDifferentAddress={() => setUseDifferentAddress(true)}
+              onRemove={handleRemoveSavedAddress}
+            />
+          ) : (
+            <>
+              <AddressFields
+                values={form}
+                errors={errors}
+                onChange={handleAddressFieldChange}
+                disabled={isBusy || savedAddressLoading}
+              />
+              <label className="flex items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={saveNewAddress}
+                  onChange={(event) => setSaveNewAddress(event.target.checked)}
+                  disabled={isBusy || savedAddressLoading}
+                  className="h-4 w-4 rounded border-gray-300"
+                />
+                Save this address for future purchases
+              </label>
+            </>
+          )}
 
           <PaymentMethodSelector />
 
-          {savedCardLoading ? (
-            <p className="text-sm text-gray-600">Checking for a saved card…</p>
-          ) : willUseSavedCard && savedCard ? (
+          {willUseSavedCard && savedCard ? (
             <SavedCardSummary
               card={savedCard}
               disabled={isBusy}
@@ -206,13 +255,13 @@ const ShippingDetailsModal: React.FC<ShippingDetailsModalProps> = ({
             />
           ) : (
             <>
-              <CardDetailsFields ref={cardFieldsRef} disabled={isBusy} />
+              <CardDetailsFields ref={cardFieldsRef} disabled={isBusy || savedCardLoading} />
               <label className="flex items-center gap-2 text-sm text-gray-700">
                 <input
                   type="checkbox"
                   checked={saveNewCard}
                   onChange={(event) => setSaveNewCard(event.target.checked)}
-                  disabled={isBusy}
+                  disabled={isBusy || savedCardLoading}
                   className="h-4 w-4 rounded border-gray-300"
                 />
                 Save this card for future purchases

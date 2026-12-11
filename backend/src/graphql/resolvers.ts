@@ -2,10 +2,11 @@ import { OrderService } from '../services/orderService';
 import { AuthService } from '../services/authService';
 import { PromoService } from '../services/promoService';
 import { SavedCardService } from '../services/savedCardService';
+import { SavedAddressService } from '../services/savedAddressService';
 import { PaymentDeclinedError, InvalidPaymentTokenError } from '../services/paymentGateway';
-import { NoSavedCardError } from '../services/orderService';
+import { NoSavedCardError, NoSavedAddressError } from '../services/orderService';
 
-export const createResolvers = (orderService: OrderService, authService: AuthService, promoService: PromoService, savedCardService: SavedCardService) => {
+export const createResolvers = (orderService: OrderService, authService: AuthService, promoService: PromoService, savedCardService: SavedCardService, savedAddressService: SavedAddressService) => {
   const extractUserIdFromToken = (context: any): string | null => {
     const authHeader = context.req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -92,6 +93,15 @@ export const createResolvers = (orderService: OrderService, authService: AuthSer
         }
 
         return savedCardService.getSavedCard(userId);
+      },
+
+      savedAddress: async (parent: any, args: any, context: any) => {
+        const userId = extractUserIdFromToken(context);
+        if (!userId) {
+          throw new Error('Authentication required');
+        }
+
+        return savedAddressService.getSavedAddress(userId);
       }
     },
 
@@ -112,13 +122,15 @@ export const createResolvers = (orderService: OrderService, authService: AuthSer
 
       submitOrder: async (
         parent: any,
-        { orderId, shippingAddress, paymentMethod, card, saveCard, useSavedCard }: {
+        { orderId, shippingAddress, paymentMethod, card, saveCard, useSavedCard, saveAddress, useSavedAddress }: {
           orderId: string;
-          shippingAddress: { country: string; city: string; address: string; postalCode: string };
+          shippingAddress?: { country: string; city: string; address: string; postalCode: string };
           paymentMethod: 'visa' | 'mastercard' | 'apple_pay';
           card?: { cardholderName: string; token: string };
           saveCard?: boolean;
           useSavedCard?: boolean;
+          saveAddress?: boolean;
+          useSavedAddress?: boolean;
         },
         context: any
       ) => {
@@ -127,12 +139,12 @@ export const createResolvers = (orderService: OrderService, authService: AuthSer
           throw new Error('Authentication required');
         }
 
-        if (!/^\d+$/.test(shippingAddress.postalCode.trim())) {
+        if (shippingAddress && !/^\d+$/.test(shippingAddress.postalCode.trim())) {
           throw new Error('Postal code must contain digits only');
         }
 
         try {
-          const success = await orderService.submitOrder(orderId, userId, shippingAddress, paymentMethod, card, { saveCard, useSavedCard });
+          const success = await orderService.submitOrder(orderId, userId, shippingAddress, paymentMethod, card, { saveCard, useSavedCard, saveAddress, useSavedAddress });
           if (!success) {
             throw new Error('Order not found or access denied');
           }
@@ -141,7 +153,8 @@ export const createResolvers = (orderService: OrderService, authService: AuthSer
           if (
             error instanceof PaymentDeclinedError ||
             error instanceof InvalidPaymentTokenError ||
-            error instanceof NoSavedCardError
+            error instanceof NoSavedCardError ||
+            error instanceof NoSavedAddressError
           ) {
             throw error;
           }
@@ -173,6 +186,16 @@ export const createResolvers = (orderService: OrderService, authService: AuthSer
         }
 
         savedCardService.removeSavedCard(userId);
+        return true;
+      },
+
+      removeSavedAddress: async (parent: any, args: any, context: any) => {
+        const userId = extractUserIdFromToken(context);
+        if (!userId) {
+          throw new Error('Authentication required');
+        }
+
+        savedAddressService.removeSavedAddress(userId);
         return true;
       }
     }

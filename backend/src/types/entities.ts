@@ -90,3 +90,12 @@ export interface SavedCardRecord {
   expiryDate: string;
   cardholderName: string;
 }
+
+// An address bound to a user's account for reuse across future orders.
+export interface SavedAddressRecord {
+  userId: string;
+  country: string;
+  city: string;
+  address: string;
+  postalCode: string;
+}

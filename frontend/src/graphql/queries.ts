@@ -79,3 +79,15 @@ export const GET_SAVED_CARD = gql`
     }
   }
 `;
+
+// Query to check whether the current user has an address saved on their account
+export const GET_SAVED_ADDRESS = gql`
+  query GetSavedAddress {
+    savedAddress {
+      country
+      city
+      address
+      postalCode
+    }
+  }
+`;

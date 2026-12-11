@@ -1,4 +1,4 @@
-import { UserRecord, AuthRecord, OrderRecord, ProductRecord, PromoEntity, SavedCardRecord } from '../types/entities';
+import { UserRecord, AuthRecord, OrderRecord, ProductRecord, PromoEntity, SavedCardRecord, SavedAddressRecord } from '../types/entities';
 
 export interface IUserRepository {
   findById(id: string): UserRecord | undefined;
@@ -31,5 +31,11 @@ export interface IPromoRepository {
 export interface ISavedCardRepository {
   findByUserId(userId: string): SavedCardRecord | undefined;
   save(record: SavedCardRecord): void;
+  deleteByUserId(userId: string): void;
+}
+
+export interface ISavedAddressRepository {
+  findByUserId(userId: string): SavedAddressRecord | undefined;
+  save(record: SavedAddressRecord): void;
   deleteByUserId(userId: string): void;
 }
