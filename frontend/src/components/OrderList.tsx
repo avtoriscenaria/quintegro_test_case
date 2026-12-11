@@ -7,6 +7,7 @@ import OrderSum from './OrderSum'
 import { Loader2 } from 'lucide-react'
 import { ShippingDetails } from '@/components/ShippingDetailsModal'
 import { isCardPaymentMethod } from '@/components/ShippingDetailsModal/constants'
+import { useToast } from '@/components/ui/toast'
 
 interface Product {
   id: string
@@ -29,6 +30,7 @@ interface Order {
 
 const OrderList: React.FC = () => {
   const [orders, setOrders] = useState<Order[]>([])
+  const { showToast } = useToast()
 
   const { loading, error, refetch } = useQuery(GET_ORDERS, {
     onCompleted: (data) => {
@@ -45,9 +47,11 @@ const OrderList: React.FC = () => {
   const [submitOrder] = useMutation(SUBMIT_ORDER, {
     onCompleted: () => {
       refetch()
+      showToast('success', 'Order placed successfully!')
     },
     onError: (error) => {
       console.error('Failed to submit order:', error)
+      showToast('error', error.message || 'Failed to submit order. Please try again.')
     }
   })
 
