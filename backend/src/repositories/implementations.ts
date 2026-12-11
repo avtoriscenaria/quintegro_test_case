@@ -1,5 +1,5 @@
-import { UserRecord, AuthRecord, OrderRecord, ProductRecord, PromoEntity } from '../types/entities';
-import { IUserRepository, IAuthRepository, IOrderRepository, IProductRepository, IPromoRepository } from './interfaces';
+import { UserRecord, AuthRecord, OrderRecord, ProductRecord, PromoEntity, SavedCardRecord, SavedAddressRecord } from '../types/entities';
+import { IUserRepository, IAuthRepository, IOrderRepository, IProductRepository, IPromoRepository, ISavedCardRepository, ISavedAddressRepository } from './interfaces';
 
 export class InMemoryUserRepository implements IUserRepository {
   private users: UserRecord[] = [
@@ -182,5 +182,37 @@ export class InMemoryPromoRepository implements IPromoRepository {
 
   findAll(): PromoEntity[] {
     return [...this.promos];
+  }
+}
+
+export class InMemorySavedCardRepository implements ISavedCardRepository {
+  private cardsByUserId = new Map<string, SavedCardRecord>();
+
+  findByUserId(userId: string): SavedCardRecord | undefined {
+    return this.cardsByUserId.get(userId);
+  }
+
+  save(record: SavedCardRecord): void {
+    this.cardsByUserId.set(record.userId, record);
+  }
+
+  deleteByUserId(userId: string): void {
+    this.cardsByUserId.delete(userId);
+  }
+}
+
+export class InMemorySavedAddressRepository implements ISavedAddressRepository {
+  private addressesByUserId = new Map<string, SavedAddressRecord>();
+
+  findByUserId(userId: string): SavedAddressRecord | undefined {
+    return this.addressesByUserId.get(userId);
+  }
+
+  save(record: SavedAddressRecord): void {
+    this.addressesByUserId.set(record.userId, record);
+  }
+
+  deleteByUserId(userId: string): void {
+    this.addressesByUserId.delete(userId);
   }
 }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useQuery, useMutation } from '@apollo/client'
 import { GET_ORDERS } from '../graphql/queries'
 import { SUBMIT_ORDER, DELETE_PRODUCT_FROM_ORDER } from '../graphql/mutations'
@@ -7,6 +7,7 @@ import OrderSum from './OrderSum'
 import { Loader2 } from 'lucide-react'
 import { ShippingDetails } from '@/components/ShippingDetailsModal'
 import { isCardPaymentMethod } from '@/components/ShippingDetailsModal/constants'
+import { useToast } from '@/components/ui/toast'
 
 interface Product {
   id: string
@@ -29,22 +30,34 @@ interface Order {
 
 const OrderList: React.FC = () => {
   const [orders, setOrders] = useState<Order[]>([])
+  const { showToast } = useToast()
 
-  const { loading, error, refetch } = useQuery(GET_ORDERS, {
-    onCompleted: (data) => {
-      setOrders(data.orders || [])
-    },
+  const { data, loading, error, refetch } = useQuery(GET_ORDERS, {
     onError: (error) => {
       console.error('GraphQL error:', error)
     }
   })
 
+  // `onCompleted` on useQuery is not reliably re-invoked after refetch() in
+  // Apollo Client, which left this list stuck on stale data after a
+  // successful order submission. Deriving state from `data` via useEffect
+  // fires on every update, including refetches.
+  useEffect(() => {
+    if (!data) return
+    const sortedOrders = [...(data.orders || [])].sort((a, b) =>
+      Number(a.status === 'finished') - Number(b.status === 'finished')
+    )
+    setOrders(sortedOrders)
+  }, [data])
+
   const [submitOrder] = useMutation(SUBMIT_ORDER, {
     onCompleted: () => {
       refetch()
+      showToast('success', 'Order placed successfully!')
     },
     onError: (error) => {
       console.error('Failed to submit order:', error)
+      showToast('error', error.message || 'Failed to submit order. Please try again.')
     }
   })
 
@@ -87,23 +100,34 @@ const OrderList: React.FC = () => {
   }
 
   const handleSubmitOrder = async (orderId: string, details: ShippingDetails) => {
-    try {
-      await submitOrder({
-        variables: {
-          orderId,
-          shippingAddress: {
-            country: details.country,
-            city: details.city,
-            address: details.address,
-            postalCode: details.postalCode,
-          },
-          paymentMethod: details.paymentMethod,
-          card: isCardPaymentMethod(details.paymentMethod) ? details.cardDetails : null,
-        }
-      })
-    } catch (error) {
-      console.error('Error submitting order:', error)
-    }
+    // Let errors propagate to the caller (ShippingDetailsModal) so a failed
+    // submit/charge is actually shown to the user instead of silently
+    // closing the modal as if it had succeeded.
+    await submitOrder({
+      variables: {
+        orderId,
+        shippingAddress: details.useSavedAddress
+          ? null
+          : {
+              country: details.country,
+              city: details.city,
+              address: details.address,
+              postalCode: details.postalCode,
+            },
+        paymentMethod: details.paymentMethod,
+        card:
+          isCardPaymentMethod(details.paymentMethod) && details.cardToken
+            ? {
+                cardholderName: details.cardToken.cardholderName,
+                token: details.cardToken.token,
+              }
+            : null,
+        saveCard: details.saveCard ?? false,
+        useSavedCard: details.useSavedCard ?? false,
+        saveAddress: details.saveAddress ?? false,
+        useSavedAddress: details.useSavedAddress ?? false,
+      }
+    })
   }
 
   if (loading) {

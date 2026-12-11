@@ -73,13 +73,29 @@ export const typeDefs = gql`
     postalCode: String!
   }
 
-  # Raw card fields are only used to compute a masked PaymentInfo (last 4
-  # digits) and are never persisted. Replace with Stripe tokenization later.
-  input CardInput {
+  # The PAN/CVC are tokenized client-side and never reach this API — only an
+  # opaque token plus the (non-sensitive) cardholder name are sent. Swap the
+  # token's producer/consumer for Stripe once that's wired up.
+  input CardPaymentInput {
     cardholderName: String!
-    cardNumber: String!
+    token: String!
+  }
+
+  # A card bound to the user's account. Like PaymentInfo, this never exposes
+  # the PAN/CVC — only non-sensitive display data.
+  type SavedCard {
+    brand: PaymentMethod!
+    last4: String!
     expiryDate: String!
-    cvc: String!
+    cardholderName: String!
+  }
+
+  # An address bound to the user's account for reuse across future orders.
+  type SavedAddress {
+    country: String!
+    city: String!
+    address: String!
+    postalCode: String!
   }
 
   type LoginResponse {
@@ -91,16 +107,28 @@ export const typeDefs = gql`
     order(orderId: ID!): Order
     orderSum(orderId: ID!, products: [ProductInput!]!, promo: String): Float!
     promo(promoId: ID!): Promo
+    savedCard: SavedCard
+    savedAddress: SavedAddress
   }
 
   type Mutation {
     login(input: LoginInput!): LoginResponse!
     submitOrder(
       orderId: ID!
-      shippingAddress: AddressInput!
+      shippingAddress: AddressInput
       paymentMethod: PaymentMethod!
-      card: CardInput
+      card: CardPaymentInput
+      # Vaults \`card\` after charging it, so it can be reused via useSavedCard.
+      saveCard: Boolean
+      # Charges the user's previously saved card instead of \`card\`.
+      useSavedCard: Boolean
+      # Saves \`shippingAddress\` to the account for reuse via useSavedAddress.
+      saveAddress: Boolean
+      # Ships to the user's previously saved address instead of \`shippingAddress\`.
+      useSavedAddress: Boolean
     ): Boolean!
     deleteProductFromOrder(orderId: ID!, productId: ID!): Order
+    removeSavedCard: Boolean!
+    removeSavedAddress: Boolean!
   }
 `;

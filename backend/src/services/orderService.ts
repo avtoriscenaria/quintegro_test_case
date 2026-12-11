@@ -1,11 +1,42 @@
-import { OrderRecord, OrderDTO, ProductRecord, PromoEntity, PaymentMethod, ShippingAddressRecord } from '../types/entities';
+import { OrderRecord, OrderDTO, ProductRecord, PromoEntity, PaymentMethod, PaymentInfoRecord, ShippingAddressRecord } from '../types/entities';
 import { IOrderRepository, IProductRepository, IPromoRepository } from '../repositories/interfaces';
+import { paymentGateway } from './paymentGateway';
+import { SavedCardService } from './savedCardService';
+import { SavedAddressService } from './savedAddressService';
+
+export interface SubmitOrderOptions {
+  // Vault the freshly-tokenized `card` after charging it, so it can be
+  // reused (via useSavedCard) on future orders without re-entering details.
+  saveCard?: boolean;
+  // Charge the user's already-saved card instead of `card`.
+  useSavedCard?: boolean;
+  // Bind `shippingAddress` to the account for future purchases.
+  saveAddress?: boolean;
+  // Ship to the user's already-saved address instead of `shippingAddress`.
+  useSavedAddress?: boolean;
+}
+
+export class NoSavedCardError extends Error {
+  constructor() {
+    super('No saved card on file');
+    this.name = 'NoSavedCardError';
+  }
+}
+
+export class NoSavedAddressError extends Error {
+  constructor() {
+    super('No saved address on file');
+    this.name = 'NoSavedAddressError';
+  }
+}
 
 export class OrderService {
   constructor(
     private orderRepository: IOrderRepository,
     private productRepository: IProductRepository,
-    private promoRepository: IPromoRepository
+    private promoRepository: IPromoRepository,
+    private savedCardService: SavedCardService,
+    private savedAddressService: SavedAddressService
   ) {}
 
   async getOrdersByUserId(userId: string): Promise<OrderDTO[]> {
@@ -119,9 +150,10 @@ export class OrderService {
   async submitOrder(
     orderId: string,
     userId: string,
-    shippingAddress: ShippingAddressRecord,
+    shippingAddress: ShippingAddressRecord | undefined,
     paymentMethod: PaymentMethod,
-    card?: { cardholderName: string; cardNumber: string; expiryDate: string; cvc: string }
+    card?: { cardholderName: string; token: string },
+    options: SubmitOrderOptions = {}
   ): Promise<boolean> {
     const order = this.orderRepository.findById(orderId);
 
@@ -138,22 +170,70 @@ export class OrderService {
       return false;
     }
 
-    // Never persist the full card number or CVC (PCI DSS) — only keep a
-    // masked last4. This will be replaced by a Stripe token once integrated.
-    const payment = {
-      method: paymentMethod,
-      ...(card && {
-        cardholderName: card.cardholderName,
-        cardLast4: card.cardNumber.replace(/\s+/g, '').slice(-4),
-        expiryDate: card.expiryDate,
-      }),
-    };
+    let resolvedShippingAddress: ShippingAddressRecord;
+    if (options.useSavedAddress) {
+      const saved = this.savedAddressService.getSavedAddress(userId);
+      if (!saved) {
+        throw new NoSavedAddressError();
+      }
+      resolvedShippingAddress = {
+        country: saved.country,
+        city: saved.city,
+        address: saved.address,
+        postalCode: saved.postalCode,
+      };
+    } else {
+      if (!shippingAddress) {
+        throw new Error('Shipping address is required');
+      }
+      resolvedShippingAddress = shippingAddress;
+      if (options.saveAddress) {
+        this.savedAddressService.saveAddress(userId, shippingAddress);
+      }
+    }
 
-    // Update order status to 'submited'
+    // We only ever hold a payment gateway token/reference here, never the
+    // PAN/CVC (PCI DSS). The gateway resolves it to masked display data.
+    // This will be replaced by a real Stripe charge once integrated.
+    let payment: PaymentInfoRecord = { method: paymentMethod };
+    if (options.useSavedCard) {
+      const saved = this.savedCardService.getSavedCard(userId);
+      if (!saved) {
+        throw new NoSavedCardError();
+      }
+      const charge = await paymentGateway.chargeSavedCard(saved.cardRef);
+      payment = {
+        method: paymentMethod,
+        cardholderName: saved.cardholderName,
+        cardLast4: charge.last4,
+        expiryDate: charge.expiryDate,
+      };
+    } else if (card) {
+      if (options.saveCard) {
+        const saved = await this.savedCardService.saveCard(userId, card.cardholderName, card.token);
+        const charge = await paymentGateway.chargeSavedCard(saved.cardRef);
+        payment = {
+          method: paymentMethod,
+          cardholderName: saved.cardholderName,
+          cardLast4: charge.last4,
+          expiryDate: charge.expiryDate,
+        };
+      } else {
+        const charge = await paymentGateway.chargeCardToken(card.token);
+        payment = {
+          method: paymentMethod,
+          cardholderName: card.cardholderName,
+          cardLast4: charge.last4,
+          expiryDate: charge.expiryDate,
+        };
+      }
+    }
+
+    // Update order status to 'finished'
     const updatedOrder: OrderRecord = {
       ...order,
-      status: 'submited',
-      shippingAddress,
+      status: 'finished',
+      shippingAddress: resolvedShippingAddress,
       payment
     };
 

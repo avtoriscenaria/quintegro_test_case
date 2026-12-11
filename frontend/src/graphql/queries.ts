@@ -67,3 +67,27 @@ export const GET_PROMO = gql`
     }
   }
 `;
+
+// Query to check whether the current user has a card saved on their account
+export const GET_SAVED_CARD = gql`
+  query GetSavedCard {
+    savedCard {
+      brand
+      last4
+      expiryDate
+      cardholderName
+    }
+  }
+`;
+
+// Query to check whether the current user has an address saved on their account
+export const GET_SAVED_ADDRESS = gql`
+  query GetSavedAddress {
+    savedAddress {
+      country
+      city
+      address
+      postalCode
+    }
+  }
+`;

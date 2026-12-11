@@ -18,9 +18,10 @@ interface AddressFieldsProps {
   onChange: (
     field: AddressField
   ) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void
+  disabled?: boolean
 }
 
-const AddressFields: React.FC<AddressFieldsProps> = ({ values, errors, onChange }) => {
+const AddressFields: React.FC<AddressFieldsProps> = ({ values, errors, onChange, disabled }) => {
   return (
     <>
       <div className="space-y-1.5">
@@ -32,6 +33,7 @@ const AddressFields: React.FC<AddressFieldsProps> = ({ values, errors, onChange 
           value={values.country}
           onChange={onChange('country')}
           aria-invalid={Boolean(errors.country)}
+          disabled={disabled}
         >
           <option value="">Select a country...</option>
           {COUNTRIES.map((country) => (
@@ -54,6 +56,7 @@ const AddressFields: React.FC<AddressFieldsProps> = ({ values, errors, onChange 
           onChange={onChange('city')}
           aria-invalid={Boolean(errors.city)}
           placeholder="e.g. Berlin"
+          disabled={disabled}
         />
         {errors.city && <p className="text-sm text-red-600">{errors.city}</p>}
       </div>
@@ -69,6 +72,7 @@ const AddressFields: React.FC<AddressFieldsProps> = ({ values, errors, onChange 
           onChange={onChange('address')}
           aria-invalid={Boolean(errors.address)}
           placeholder="Street and house number"
+          disabled={disabled}
         />
         {errors.address && <p className="text-sm text-red-600">{errors.address}</p>}
       </div>
@@ -80,10 +84,12 @@ const AddressFields: React.FC<AddressFieldsProps> = ({ values, errors, onChange 
         <Input
           id="postalCode"
           type="text"
+          inputMode="numeric"
           value={values.postalCode}
           onChange={onChange('postalCode')}
           aria-invalid={Boolean(errors.postalCode)}
           placeholder="e.g. 10115"
+          disabled={disabled}
         />
         {errors.postalCode && <p className="text-sm text-red-600">{errors.postalCode}</p>}
       </div>

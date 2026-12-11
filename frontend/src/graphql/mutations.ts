@@ -13,16 +13,38 @@ export const LOGIN = gql`
 export const SUBMIT_ORDER = gql`
   mutation SubmitOrder(
     $orderId: ID!
-    $shippingAddress: AddressInput!
+    $shippingAddress: AddressInput
     $paymentMethod: PaymentMethod!
-    $card: CardInput
+    $card: CardPaymentInput
+    $saveCard: Boolean
+    $useSavedCard: Boolean
+    $saveAddress: Boolean
+    $useSavedAddress: Boolean
   ) {
     submitOrder(
       orderId: $orderId
       shippingAddress: $shippingAddress
       paymentMethod: $paymentMethod
       card: $card
+      saveCard: $saveCard
+      useSavedCard: $useSavedCard
+      saveAddress: $saveAddress
+      useSavedAddress: $useSavedAddress
     )
+  }
+`;
+
+// Mutation to unlink the saved card from the account
+export const REMOVE_SAVED_CARD = gql`
+  mutation RemoveSavedCard {
+    removeSavedCard
+  }
+`;
+
+// Mutation to unlink the saved address from the account
+export const REMOVE_SAVED_ADDRESS = gql`
+  mutation RemoveSavedAddress {
+    removeSavedAddress
   }
 `;
 
